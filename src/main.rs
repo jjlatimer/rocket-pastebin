@@ -3,11 +3,16 @@
 mod paste_id;
 
 use paste_id::PasteId;
+use rocket::data::{Data, ToByteUnit};
+use rocket::http::uri::Absolute;
 use rocket::tokio::fs::File;
+
+const ID_LENGTH: usize = 7;
+const HOST: Absolute<'static> = uri!("http://localhost:8000");
 
 #[launch]
 fn rocket () -> _ {
-    rocket::build().mount("/", routes![index, retrieve])
+    rocket::build().mount("/", routes![index, retrieve, upload])
 }
 
 #[get("/")]
@@ -17,6 +22,8 @@ fn index () -> &'static str {
 
       POST /
 
+          echo <content> | curl --data-binary @- http://thisUrl
+
           accepts raw data in the body of the request and responds with
           a URL of a page containing the body's content
 
@@ -24,6 +31,13 @@ fn index () -> &'static str {
 
           retrieves the content for the paste with id '<id>'
     "
+}
+
+#[post("/", data = "<paste>")]
+async fn upload(paste: Data<'_>) -> std::io::Result<String> {
+    let id =PasteId::new(ID_LENGTH);
+    paste.open(128.kibibytes()).into_file(id.file_path()).await?;
+    Ok(uri!(HOST, retrieve(id)).to_string())
 }
 
 #[get("/<id>")]
